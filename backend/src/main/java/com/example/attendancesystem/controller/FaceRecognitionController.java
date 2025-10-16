@@ -19,9 +19,9 @@ public class FaceRecognitionController {
     private FaceRecognitionService faceService;
 
     @Autowired
-    private AttendanceService attendanceService; // ✅ Fixed injection
+    private AttendanceService attendanceService;
 
-    /** Register a student */
+    /** ✅ Register a student (aligned faces are saved internally) */
     @PostMapping("/register")
     public ResponseEntity<String> registerStudent(
             @RequestParam String rollNo,
@@ -30,7 +30,7 @@ public class FaceRecognitionController {
         return faceService.registerStudent(rollNo, name, files);
     }
 
-    /** Recognize single face + mark attendance */
+    /** ✅ Recognize single face + mark attendance */
     @PostMapping("/recognize")
     public ResponseEntity<?> recognizeStudent(
             @RequestParam("file") MultipartFile file,
@@ -40,7 +40,7 @@ public class FaceRecognitionController {
         FaceResult result = faceService.recognizeStudentFace(file, lecture);
 
         if ("success".equals(result.getStatus())) {
-            // ✅ Now passing slot correctly
+            // mark attendance
             String attendanceStatus = attendanceService.markAttendance(
                     result.getName(),
                     result.getRollNo(),
@@ -55,7 +55,7 @@ public class FaceRecognitionController {
                     "status", attendanceStatus
             ));
         } else {
-            // recognition failed (unknown, no face, error, etc.)
+            // recognition failed
             return ResponseEntity.ok(Map.of(
                     "rollNo", "N/A",
                     "name", "Unknown",
@@ -65,19 +65,17 @@ public class FaceRecognitionController {
         }
     }
 
-    /** Debug: Detect only */
+    /** ✅ Debug: Detect + save aligned face only (no registration) */
     @PostMapping("/detect-only")
     public ResponseEntity<String> testDetectOnly(@RequestParam("file") MultipartFile file) {
         try {
             return ResponseEntity.ok(faceService.testDetectOnly(file));
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("❌ Error: " + e.getMessage());
+            return ResponseEntity.internalServerError()
+                    .body("❌ Error: " + e.getMessage());
         }
     }
 
-    /** Get recognition logs */
-    @GetMapping("/logs")
-    public List<Map<String, Object>> getRecognitionLogs() {
-        return faceService.getRecognitionLogs();
-    }
+    /** ✅ Logs for debugging */
+
 }

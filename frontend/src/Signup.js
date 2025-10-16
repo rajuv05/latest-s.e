@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import toast, { Toaster } from "react-hot-toast";
-import { Loader2 } from "lucide-react";
+import { Loader2, Sun, Moon } from "lucide-react";
 import "./Signup.css";
 
 function Signup() {
@@ -10,8 +10,19 @@ function Signup() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    document.body.className = theme;
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const newTheme = theme === "dark" ? "light" : "dark";
+    setTheme(newTheme);
+    localStorage.setItem("theme", newTheme);
+  };
 
   const handleSignup = async () => {
     if (!username || !email || !password) {
@@ -28,14 +39,11 @@ function Signup() {
     setLoading(true);
 
     try {
-      const res = await fetch(
-        `${process.env.REACT_APP_API_URL}/auth/signup`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, email, password }),
-        }
-      );
+      const res = await fetch(`${process.env.REACT_APP_API_URL}/auth/signup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, email, password }),
+      });
 
       if (res.ok) {
         toast.success("Signup successful! 🎉 Redirecting...");
@@ -52,9 +60,8 @@ function Signup() {
   };
 
   return (
-    <div className="signup-container">
-      {/* Neon Particles BG */}
-      <div className="neon-bg"></div>
+    <div className={`signup-container ${theme}`}>
+      <div className="animated-bg"></div>
 
       <motion.div
         initial={{ opacity: 0, y: 40 }}
@@ -72,7 +79,6 @@ function Signup() {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
         />
-
         <input
           className="signup-input"
           type="email"
@@ -80,7 +86,6 @@ function Signup() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-
         <input
           className="signup-input"
           type="password"
@@ -103,7 +108,11 @@ function Signup() {
         </p>
       </motion.div>
 
-      {/* Custom Toaster */}
+      {/* Theme Toggle */}
+      <div className="theme-toggle" onClick={toggleTheme}>
+        {theme === "dark" ? <Sun color="#fff" /> : <Moon color="#1e293b" />}
+      </div>
+
       <Toaster
         position="top-right"
         toastOptions={{
@@ -119,17 +128,9 @@ function Signup() {
             boxShadow: "0 0 20px rgba(0, 247, 255, 0.6)",
           },
           success: {
-            iconTheme: {
-              primary: "#00f7ff",
-              secondary: "#0f172a",
-            },
+            iconTheme: { primary: "#00f7ff", secondary: "#0f172a" },
           },
-          error: {
-            iconTheme: {
-              primary: "#ff006e",
-              secondary: "#0f172a",
-            },
-          },
+          error: { iconTheme: { primary: "#ff006e", secondary: "#0f172a" } },
         }}
       />
     </div>

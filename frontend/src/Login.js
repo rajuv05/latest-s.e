@@ -1,16 +1,29 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import toast, { Toaster } from "react-hot-toast";
-import { Loader2 } from "lucide-react";
-import "./Auth.css";
+import { Loader2, Sun, Moon } from "lucide-react";
+import "./Login.css";
 
 function Login() {
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [theme, setTheme] = useState("dark");
 
   const navigate = useNavigate();
+
+  // Load saved theme from localStorage
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("theme") || "dark";
+    setTheme(savedTheme);
+  }, []);
+
+  const toggleTheme = () => {
+    const newTheme = theme === "dark" ? "light" : "dark";
+    setTheme(newTheme);
+    localStorage.setItem("theme", newTheme);
+  };
 
   const handleLogin = async () => {
     if (!usernameOrEmail || !password) {
@@ -19,7 +32,6 @@ function Login() {
     }
 
     setLoading(true);
-
     try {
       const res = await fetch(`${process.env.REACT_APP_API_URL}/auth/login`, {
         method: "POST",
@@ -35,7 +47,6 @@ function Login() {
         toast.error(errMsg || "❌ Invalid username or password!");
       }
     } catch (err) {
-      console.error("Login error:", err);
       toast.error("⚠️ Something went wrong. Please try again.");
     } finally {
       setLoading(false);
@@ -43,9 +54,13 @@ function Login() {
   };
 
   return (
-    <div className="auth-container">
-      {/* Neon BG like signup */}
-      <div className="neon-bg"></div>
+    <div className={`auth-container ${theme}`}>
+      <div className="animated-bg"></div>
+
+      {/* Theme Toggle */}
+      <div className="theme-toggle" onClick={toggleTheme}>
+        {theme === "dark" ? <Sun color="#fff" /> : <Moon color="#2563eb" />}
+      </div>
 
       <motion.div
         initial={{ opacity: 0, y: 40 }}
@@ -86,7 +101,6 @@ function Login() {
         </p>
       </motion.div>
 
-      {/* Custom Toaster */}
       <Toaster
         position="top-right"
         toastOptions={{
@@ -100,18 +114,6 @@ function Login() {
             padding: "12px 16px",
             fontSize: "0.95rem",
             boxShadow: "0 0 20px rgba(0, 247, 255, 0.6)",
-          },
-          success: {
-            iconTheme: {
-              primary: "#00f7ff",
-              secondary: "#0f172a",
-            },
-          },
-          error: {
-            iconTheme: {
-              primary: "#ff006e",
-              secondary: "#0f172a",
-            },
           },
         }}
       />

@@ -34,28 +34,28 @@ public class FaceRecognitionService {
     private final Map<String, String> studentNames = new ConcurrentHashMap<>();
     private final List<Map<String, Object>> recognitionLogs = Collections.synchronizedList(new ArrayList<>());
 
-    // ✅ RetinaFace MobileNet-320 input size
+    // Retina input size used for detector
     private static final int RETINA_INPUT_SIZE = 320;
 
-    // ✅ ArcFace similarity threshold
+    // ArcFace similarity threshold
     private static final double MATCH_THRESHOLD = 0.60;
 
     @PostConstruct
     public void loadModels() throws Exception {
         env = OrtEnvironment.getEnvironment();
 
-        // ✅ ArcFace w600k_r50 (~90 MB, FP32)
+        // Load ArcFace (MobileFace backbone)
         Resource arcfaceResource = new ClassPathResource("models/w600k_r50.onnx");
-        File arcfaceFile = copyToTempFile(arcfaceResource, "arcface-r50-");
+        File arcfaceFile = copyToTempFile(arcfaceResource, "arcface-mbf-");
         arcfaceSession = env.createSession(arcfaceFile.getAbsolutePath(), new OrtSession.SessionOptions());
         arcfaceInputName = arcfaceSession.getInputNames().iterator().next();
 
-        // ✅ RetinaFace MobileNet-320 (~2 MB, FP32)
+        // Load detection model (det_10g.onnx or SCRFD)
         Resource retinaResource = new ClassPathResource("models/retinaface-resnet50.onnx");
-        File retinaFile = copyToTempFile(retinaResource, "retinaface-mb-");
+        File retinaFile = copyToTempFile(retinaResource, "det-");
         retinaNet = opencv_dnn.readNetFromONNX(retinaFile.getAbsolutePath());
 
-        System.out.println("✅ Models loaded: RetinaFace MobileNet-320 + ArcFace w600k_r50");
+        System.out.println("✅ Models loaded: Detector (det_10g) + ArcFace (w600k_mbf)");
     }
 
     private File copyToTempFile(Resource resource, String prefix) throws IOException {
@@ -73,19 +73,34 @@ public class FaceRecognitionService {
             if (files == null || files.isEmpty())
                 return ResponseEntity.badRequest().body("No image files provided");
 
+            // Create directory for cropped samples
+            File saveDir = new File("uploads" + File.separator + rollNo + "_" + name);
+            if (!saveDir.exists() && !saveDir.mkdirs())
+                return ResponseEntity.internalServerError().body("❌ Cannot create directory: " + saveDir.getAbsolutePath());
+
             List<float[]> embeddings = new ArrayList<>();
+            int index = 1;
+
             for (MultipartFile file : files) {
-                Mat face = detectSingleFace(file);
-                if (face == null)
+                // detectAndAlignFace now returns cropped-resized 112x112 Mat (or null)
+                Mat cropped112 = detectAndAlignFace(file);
+                if (cropped112 == null)
                     return ResponseEntity.badRequest().body("❌ No face in " + file.getOriginalFilename());
-                embeddings.add(getFaceEmbedding(face));
+
+                // Save cropped face
+                String outPath = saveDir.getAbsolutePath() + File.separator + "aligned_" + String.format("%02d", index++) + ".jpg";
+                opencv_imgcodecs.imwrite(outPath, cropped112);
+
+                // Generate embedding
+                embeddings.add(getFaceEmbedding(cropped112));
             }
 
+            // Average embeddings and register
             float[] avg = averageEmbeddings(embeddings);
             registeredEmbeddings.put(rollNo, avg);
             studentNames.put(rollNo, name);
 
-            return ResponseEntity.ok("✅ Registered " + name + " (" + rollNo + ")");
+            return ResponseEntity.ok("✅ Registered " + name + " (" + rollNo + "), cropped faces stored in: " + saveDir.getAbsolutePath());
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.internalServerError().body("❌ Registration failed: " + e.getMessage());
@@ -93,6 +108,7 @@ public class FaceRecognitionService {
     }
 
     private float[] averageEmbeddings(List<float[]> list) {
+        if (list == null || list.isEmpty()) return new float[0];
         int len = list.get(0).length;
         float[] avg = new float[len];
         for (float[] v : list) for (int i = 0; i < len; i++) avg[i] += v[i];
@@ -103,12 +119,12 @@ public class FaceRecognitionService {
     /* ---------------- RECOGNIZE SINGLE ---------------- */
     public FaceResult recognizeStudentFace(MultipartFile file, String lecture) {
         try {
-            Mat face = detectSingleFace(file);
-            if (face == null) {
+            Mat croppedFace = detectAndAlignFace(file); // now cropping/resizing only
+            if (croppedFace == null) {
                 return new FaceResult(null, "No face detected", 0.0, "fail");
             }
 
-            float[] emb = getFaceEmbedding(face);
+            float[] emb = getFaceEmbedding(croppedFace);
             MatchResult match = findBestMatchWithScore(emb);
 
             if (match != null && match.similarity > MATCH_THRESHOLD) {
@@ -137,12 +153,17 @@ public class FaceRecognitionService {
         }
     }
 
-    /* ---------------- FACE DETECTION ---------------- */
-    private Mat detectSingleFace(MultipartFile file) throws IOException {
+    /* ---------------- FACE DETECTION + CROP (no alignment) ---------------- */
+    /**
+     * Runs detector, decodes boxes, chooses best box and returns a cropped 112x112 face Mat.
+     * NOTE: alignment/warp removed as requested — we only crop & resize.
+     */
+    private Mat detectAndAlignFace(MultipartFile file) throws IOException {
         File conv = convert(file);
         Mat img = opencv_imgcodecs.imread(conv.getAbsolutePath());
         if (img == null || img.empty()) return null;
 
+        // Prepare blob for detector
         Mat resized = new Mat();
         opencv_imgproc.resize(img, resized, new Size(RETINA_INPUT_SIZE, RETINA_INPUT_SIZE));
         Mat blob = opencv_dnn.blobFromImage(resized, 1.0, new Size(RETINA_INPUT_SIZE, RETINA_INPUT_SIZE),
@@ -152,27 +173,37 @@ public class FaceRecognitionService {
         MatVector outs = new MatVector();
         retinaNet.forward(outs, retinaNet.getUnconnectedOutLayersNames());
 
-        if (outs.size() < 2) return null;
+        if (outs == null || outs.size() == 0) return null;
 
-        FloatPointer conf = new FloatPointer(outs.get(1).data());
-        FloatPointer loc = new FloatPointer(outs.get(0).data());
+        // Expecting loc, conf, landms (landms decoded but not used for alignment)
+        Mat locMat = outs.size() > 0 ? outs.get(0) : null;
+        Mat confMat = outs.size() > 1 ? outs.get(1) : null;
+        Mat landmMat = outs.size() > 2 ? outs.get(2) : null;
+        if (locMat == null || confMat == null) return null;
+
+        FloatPointer locPtr = new FloatPointer(locMat.data());
+        FloatPointer confPtr = new FloatPointer(confMat.data());
+        FloatPointer landmPtr = landmMat != null ? new FloatPointer(landmMat.data()) : null;
+
         List<float[]> anchors = generateAnchors(RETINA_INPUT_SIZE, RETINA_INPUT_SIZE);
 
-        float maxScore = 0;
+        float maxScore = 0f;
         Rect bestRect = null;
-        int N = Math.min(anchors.size(), (int) outs.get(0).size(1));
+        float[] bestLandmarks = null;
+
+        int N = Math.min(anchors.size(), (int) locMat.size(1));
 
         for (int i = 0; i < N; i++) {
-            float score = conf.get(i * 2 + 1);
-            if (score < 0.6f) continue;
+            float score = confPtr.get(i * 2 + 1);
+            if (score < 0.45f) continue; // adjust detection threshold if needed
 
             if (score > maxScore) {
                 maxScore = score;
 
-                float dx = loc.get(i * 4);
-                float dy = loc.get(i * 4 + 1);
-                float dw = loc.get(i * 4 + 2);
-                float dh = loc.get(i * 4 + 3);
+                float dx = locPtr.get(i * 4);
+                float dy = locPtr.get(i * 4 + 1);
+                float dw = locPtr.get(i * 4 + 2);
+                float dh = locPtr.get(i * 4 + 3);
 
                 float[] a = anchors.get(i);
                 float cx = a[0] + dx * 0.1f * a[2];
@@ -186,18 +217,39 @@ public class FaceRecognitionService {
                 int bh = Math.min(img.rows() - y1, Math.round(h * img.rows()));
 
                 bestRect = new Rect(x1, y1, bw, bh);
+
+                // optionally decode landmarks (we keep them for debugging/optional future use)
+                if (landmPtr != null) {
+                    float[] lm = new float[10];
+                    for (int k = 0; k < 5; k++) {
+                        float lx = landmPtr.get(i * 10 + k * 2);
+                        float ly = landmPtr.get(i * 10 + k * 2 + 1);
+                        float lpx = a[0] + lx * 0.1f * a[2];
+                        float lpy = a[1] + ly * 0.1f * a[3];
+                        lm[k * 2] = lpx * img.cols();
+                        lm[k * 2 + 1] = lpy * img.rows();
+                    }
+                    bestLandmarks = lm;
+                } else {
+                    bestLandmarks = null;
+                }
             }
         }
 
-        return bestRect == null ? null : new Mat(img, bestRect).clone();
+        if (bestRect == null) return null;
+
+        // Crop + resize to 112x112 (no geometric alignment)
+        Mat cropped = new Mat(img, bestRect).clone();
+        Mat out = new Mat();
+        opencv_imgproc.resize(cropped, out, new Size(112, 112));
+        return out;
     }
 
     /* ---------------- EMBEDDING ---------------- */
-    private float[] getFaceEmbedding(Mat face) throws OrtException {
-        Mat resized = new Mat();
-        opencv_imgproc.resize(face, resized, new Size(112, 112));
+    private float[] getFaceEmbedding(Mat alignedFace) throws OrtException {
+        // Ensure alignedFace is 112x112 BGR
         Mat rgb = new Mat();
-        opencv_imgproc.cvtColor(resized, rgb, opencv_imgproc.COLOR_BGR2RGB);
+        opencv_imgproc.cvtColor(alignedFace, rgb, opencv_imgproc.COLOR_BGR2RGB);
 
         UByteIndexer idx = rgb.createIndexer();
         float[] chw = new float[3 * 112 * 112];
@@ -214,7 +266,16 @@ public class FaceRecognitionService {
 
         try (OnnxTensor tensor = OnnxTensor.createTensor(env, fb, new long[]{1, 3, 112, 112});
              OrtSession.Result res = arcfaceSession.run(Collections.singletonMap(arcfaceInputName, tensor))) {
-            float[] emb = ((float[][]) res.get(0).getValue())[0];
+            Object val = res.get(0).getValue();
+            float[] emb;
+            if (val instanceof float[][]) {
+                emb = ((float[][]) val)[0];
+            } else if (val instanceof float[]) {
+                emb = (float[]) val;
+            } else {
+                float[][] tmp = (float[][]) res.get(0).getValue();
+                emb = tmp[0];
+            }
             return normalize(emb);
         }
     }
@@ -231,15 +292,15 @@ public class FaceRecognitionService {
     }
 
     private double cosine(float[] a, float[] b) {
-        double dot=0, na=0, nb=0;
-        for (int i=0;i<a.length;i++){ dot+=a[i]*b[i]; na+=a[i]*a[i]; nb+=b[i]*b[i]; }
-        return dot / (Math.sqrt(na)*Math.sqrt(nb)+1e-6);
+        double dot = 0, na = 0, nb = 0;
+        for (int i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+        return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-6);
     }
 
     private float[] normalize(float[] v) {
-        double norm=0; for(float x:v) norm+=x*x;
-        norm=Math.sqrt(norm);
-        for(int i=0;i<v.length;i++) v[i]/=(float)(norm+1e-6);
+        double norm = 0; for (float x : v) norm += x * x;
+        norm = Math.sqrt(norm);
+        for (int i = 0; i < v.length; i++) v[i] /= (float) (norm + 1e-6);
         return v;
     }
 
@@ -251,42 +312,43 @@ public class FaceRecognitionService {
     }
 
     private List<float[]> generateAnchors(int w, int h) {
-        int[] steps = {8,16,32};
-        float[][] minSizes = {{16,32},{64,128},{256,512}};
+        int[] steps = {8, 16, 32};
+        float[][] minSizes = {{16, 32}, {64, 128}, {256, 512}};
         List<float[]> anchors = new ArrayList<>();
-        for (int i=0;i<steps.length;i++){
-            int fmW=(int)Math.ceil((float)w/steps[i]);
-            int fmH=(int)Math.ceil((float)h/steps[i]);
-            for(int y=0;y<fmH;y++) for(int x=0;x<fmW;x++)
-                for(float s:minSizes[i])
-                    anchors.add(new float[]{
-                            (x+0.5f)*steps[i]/(float)w,
-                            (y+0.5f)*steps[i]/(float)h,
-                            s/(float)w,
-                            s/(float)h
-                    });
+        for (int i = 0; i < steps.length; i++) {
+            int fmW = (int) Math.ceil((float) w / steps[i]);
+            int fmH = (int) Math.ceil((float) h / steps[i]);
+            for (int y = 0; y < fmH; y++)
+                for (int x = 0; x < fmW; x++)
+                    for (float s : minSizes[i])
+                        anchors.add(new float[]{
+                                (x + 0.5f) * steps[i] / (float) w,
+                                (y + 0.5f) * steps[i] / (float) h,
+                                s / (float) w,
+                                s / (float) h
+                        });
         }
         return anchors;
     }
 
-    /* ---------------- LOGS ---------------- */
-    public List<Map<String,Object>> getRecognitionLogs() {
-        return recognitionLogs;
-    }
-
     /* ---------------- DEBUG ---------------- */
     public String testDetectOnly(MultipartFile file) throws IOException {
+        Mat cropped = detectAndAlignFace(file);
+        if (cropped == null) return "❌ No face detected";
         File conv = convert(file);
-        Mat face = detectSingleFace(file);
-        if (face==null) return "❌ No face detected";
-        String path = conv.getParent()+"/cropped.jpg";
-        opencv_imgcodecs.imwrite(path, face);
-        return "✅ Cropped face saved: "+path;
+        String path = conv.getParent() + File.separator + "cropped_112.jpg";
+        opencv_imgcodecs.imwrite(path, cropped);
+        return "✅ Cropped face saved: " + path;
     }
 
     /* ---------------- Helper ---------------- */
     private static class MatchResult {
         String rollNo; double similarity;
         MatchResult(String r,double s){rollNo=r;similarity=s;}
+    }
+
+    /* ---------------- Logs ---------------- */
+    public List<Map<String,Object>> getRecognitionLogs() {
+        return recognitionLogs;
     }
 }

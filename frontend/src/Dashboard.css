@@ -1,112 +1,172 @@
-/* Root Layout */
-.dashboard-root {
-  display: flex;
-  justify-content: center;
-  align-items: center;
+/* Root Background with Vertical Gradient */
+.dashboard-root.dark {
   min-height: 100vh;
-  background: #0f172a;
-  position: relative;
-  overflow: hidden;
-}
-
-/* Neon Glow Background (reuse Signup neon-bg if exists) */
-.neon-bg {
-  position: absolute;
-  width: 120%;
-  height: 120%;
-  background: radial-gradient(circle at 20% 20%, rgba(0, 247, 255, 0.25), transparent 60%),
-              radial-gradient(circle at 80% 80%, rgba(255, 0, 110, 0.25), transparent 60%);
-  filter: blur(120px);
-  z-index: 0;
-}
-
-/* Dashboard Card */
-.dashboard-card {
-  z-index: 1;
-  background: rgba(17, 25, 40, 0.75);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 2rem;
-  border-radius: 20px;
-  width: 90%;
-  max-width: 600px;
-  text-align: center;
-  box-shadow: 0 0 25px rgba(0, 247, 255, 0.3);
-}
-
-/* Titles */
-.welcome-text {
-  font-size: 1.8rem;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: linear-gradient(to bottom, #000000, #1a0f00, #3d2600, #c99700);
   color: #fff;
-  margin-bottom: 0.5rem;
+  font-family: "Poppins", sans-serif;
+}
+
+.dashboard-root.light {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: linear-gradient(to bottom, #ffffff, #f9f5e7, #f1e0b5, #e5c17c);
+  color: #111;
+  font-family: "Poppins", sans-serif;
+}
+
+/* Main Card */
+.dashboard-card {
+  background: #000;
+  border: 1px solid #c99700;
+  border-radius: 20px;
+  padding: 40px;
+  max-width: 1200px;
+  width: 100%;
+  box-shadow: 0px 4px 25px rgba(255, 215, 0, 0.3);
+  text-align: center;
+}
+
+.dashboard-root.light .dashboard-card {
+  background: #fff;
+  border: 1px solid #e5c17c;
+  box-shadow: 0px 4px 25px rgba(229, 193, 124, 0.4);
+}
+
+/* Welcome text */
+.welcome-text {
+  font-size: 2rem;
+  font-weight: 600;
+  background: linear-gradient(to right, #ffe259, #ffa751);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 10px;
 }
 
 .subtitle {
-  font-size: 1rem;
-  color: rgba(200, 200, 200, 0.8);
-  margin-bottom: 2rem;
+  font-size: 1.1rem;
+  color: #aaa;
+  margin-bottom: 40px;
 }
 
-/* Action Buttons Grid */
+.dashboard-root.light .subtitle {
+  color: #444;
+}
+
+/* Actions grid */
 .actions-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 1rem;
-  margin-bottom: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 30px;
 }
 
-.action-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #fff;
-  padding: 1rem;
+/* Each card */
+.action-card {
+  background: linear-gradient(to bottom, #1c1c1c, #000000);
+  border: 1px solid #c99700;
   border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.7rem;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
+  padding: 30px 20px;
+  text-align: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.action-btn:hover {
-  border-color: rgba(0, 247, 255, 0.8);
-  box-shadow: 0 0 20px rgba(0, 247, 255, 0.5);
+.dashboard-root.light .action-card {
+  background: #fafafa;
+  border: 1px solid #e5c17c;
+}
+
+.action-card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0px 6px 20px rgba(255, 215, 0, 0.5);
+}
+
+/* Icon */
+.icon-wrapper {
+  background: radial-gradient(circle, #ffd700, #b8860b);
+  border-radius: 50%;
+  padding: 18px;
+  margin-bottom: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard-root.light .icon-wrapper {
+  background: radial-gradient(circle, #facc15, #eab308);
 }
 
 .action-icon {
-  width: 28px;
-  height: 28px;
+  color: #000;
+  width: 32px;
+  height: 32px;
 }
 
-/* Logout */
-.logout-container {
-  margin-top: 1rem;
+/* Text */
+.action-text h3 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #facc15;
+  margin-bottom: 8px;
 }
 
+.dashboard-root.light .action-text h3 {
+  color: #b45309;
+}
+
+.action-text p {
+  font-size: 0.95rem;
+  color: #bbb;
+}
+
+.dashboard-root.light .action-text p {
+  color: #444;
+}
+
+/* Logout button */
 .logout-btn {
-  background: rgba(255, 0, 110, 0.1);
-  border: 1px solid rgba(255, 0, 110, 0.3);
-  color: #ff006e;
-  padding: 0.9rem 1.5rem;
-  border-radius: 12px;
+  margin-top: 40px;
+  background: linear-gradient(to right, #ff6a00, #ee0979);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 25px;
   font-size: 1rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
+  transition: opacity 0.2s ease;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
 }
 
 .logout-btn:hover {
-  background: rgba(255, 0, 110, 0.2);
-  box-shadow: 0 0 18px rgba(255, 0, 110, 0.5);
+  opacity: 0.85;
 }
 
-.logout-icon {
-  width: 20px;
-  height: 20px;
+/* Theme toggle */
+.theme-toggle {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  transition: all 0.3s ease;
+}
+
+.theme-toggle:hover {
+  transform: scale(1.05);
 }

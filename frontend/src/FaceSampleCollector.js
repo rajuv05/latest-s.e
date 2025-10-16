@@ -121,7 +121,7 @@ function FaceSampleCollector() {
           <Webcam
             ref={webcamRef}
             audio={false}
-            screenshotFormat="image/jpeg"
+            screenshotFormat="image/png"
             width={420}
             height={300}
             videoConstraints={{ facingMode }}
