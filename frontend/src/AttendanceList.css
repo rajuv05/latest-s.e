@@ -54,3 +54,28 @@
   color: #9ca3af;
   font-style: italic;
 }
+/* ===== Loading Animation ===== */
+.loading-text {
+  text-align: center;
+  font-size: 1.2rem;
+  color: #60a5fa;
+  margin-top: 3rem;
+  letter-spacing: 1px;
+  animation: pulseGlow 1.6s ease-in-out infinite;
+}
+
+/* Glowing pulse effect */
+@keyframes pulseGlow {
+  0% {
+    opacity: 0.4;
+    text-shadow: 0 0 5px #3b82f6, 0 0 10px #60a5fa;
+  }
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 20px #3b82f6, 0 0 40px #60a5fa;
+  }
+  100% {
+    opacity: 0.4;
+    text-shadow: 0 0 5px #3b82f6, 0 0 10px #60a5fa;
+  }
+}

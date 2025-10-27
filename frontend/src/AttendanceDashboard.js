@@ -20,9 +20,16 @@ const AttendanceDashboard = () => {
       .get(`${process.env.REACT_APP_API_URL}/attendance/students`)
       .then((res) => {
         console.log("Fetched students:", res.data);
-        setStudents(res.data || []); // ✅ backend returns array directly
+        // ✅ Force it into an array no matter what backend returns
+        const data = Array.isArray(res.data)
+          ? res.data
+          : res.data?.students || res.data?.data || [];
+        setStudents(data);
       })
-      .catch((err) => console.error(err));
+      .catch((err) => {
+        console.error("❌ Error fetching students:", err);
+        setStudents([]); // fallback to empty array
+      });
   };
 
   useEffect(() => {
@@ -38,9 +45,15 @@ const AttendanceDashboard = () => {
         )
         .then((res) => {
           console.log("Fetched attendance:", res.data);
-          setAttendance(res.data || []); // ✅ backend returns array directly
+          const data = Array.isArray(res.data)
+            ? res.data
+            : res.data?.attendance || res.data?.data || [];
+          setAttendance(data);
         })
-        .catch((err) => console.error(err));
+        .catch((err) => {
+          console.error("❌ Error fetching attendance:", err);
+          setAttendance([]);
+        });
     }
   };
 
@@ -66,7 +79,7 @@ const AttendanceDashboard = () => {
   const clearAllAttendance = async () => {
     if (!window.confirm("⚠️ Are you sure you want to clear ALL students' attendance?")) return;
     try {
-      await axios.delete(`${process.env.REACT_APP_API_URL}/attendance/clearAll`); // ✅ camelCase now
+      await axios.delete(`${process.env.REACT_APP_API_URL}/attendance/clearAll`);
       alert("✅ Cleared attendance for all students");
       setAttendance([]);
       setSelectedStudent(null);
@@ -116,7 +129,6 @@ const AttendanceDashboard = () => {
     return "";
   };
 
-  // ✅ Count per subject
   const getSubjectCount = (subj) =>
     attendance.filter((a) => a.lecture === subj).length;
 
@@ -142,8 +154,8 @@ const AttendanceDashboard = () => {
               students
                 .filter(
                   (s) =>
-                    s.name.toLowerCase().includes(search.toLowerCase()) ||
-                    s.rollNo.includes(search)
+                    s.name?.toLowerCase().includes(search.toLowerCase()) ||
+                    s.rollNo?.includes(search)
                 )
                 .map((s) => (
                   <li
